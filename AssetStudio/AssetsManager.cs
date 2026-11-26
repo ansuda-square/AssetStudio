@@ -171,10 +171,113 @@ namespace AssetStudio
             ProcessAssets();
         }
 
+        private static readonly byte[] cnAnsudaKey1 =
+        {
+            0x6D, 0xD4, 0x01, 0x09, 0x4E, 0x1B, 0xBB, 0x09, 0x01, 0x5C, 0x4F, 0x5D, 0x13, 0x65, 0x31, 0xDE, 0x6F,
+            0x0B, 0x16, 0x21, 0x2C, 0x59, 0x80, 0x95, 0x96, 0xAC, 0x79, 0x7F, 0x13
+        };
+        private static readonly byte[] cnAnsudaKey2 =
+        {
+            0x0E, 0x6A, 0x7C, 0x76, 0xBB, 0xD5, 0x68, 0x24, 0xC9, 0xEE, 0xFD, 0x50, 0xF0, 0x07, 0xA7, 0x06, 0x55,
+            0xB1, 0x85, 0x28, 0x1D, 0xA2, 0xD7, 0x91, 0xA1, 0xF6, 0x70, 0x97, 0x08, 0x58, 0x75, 0x0E
+        };
+        private static readonly byte[] cnAnsudaKey3 =
+        {
+            0xF7, 0x8A, 0x4C, 0xF1, 0xB4, 0x4F, 0x61, 0x4A, 0x16, 0x2C, 0x35, 0x4A, 0xAE, 0xB8, 0x23, 0x85
+        };
+        private static readonly byte[] cnAnsudaUnityMagic = { 0x55, 0x6E, 0x69, 0x74, 0x79 };  // "Unity"
+        private static readonly byte[] cnAnsudaTuanjieMagic = { 0x54, 0x75, 0x61, 0x6E, 0x6A, 0x69, 0x65 };  // "Tuanjie"
+        private const int cnAnsudaProbeLength = 48;
+
         private bool LoadFile(string fullName)
         {
             var reader = new FileReader(fullName);
+            if (reader.FileType == FileType.ResourceFile && TryDecryptCNAnsuda(reader, out var decryptedStream))
+            {
+                reader.Dispose();
+                reader = new FileReader(fullName, decryptedStream);
+            }
             return LoadFile(reader);
+        }
+
+        // Files encrypted by the CN "Ansuda" scheme have no recognizable header.
+        // Decrypt a header-sized probe first and decrypt the whole file only when the result looks valid.
+        private static bool TryDecryptCNAnsuda(FileReader reader, out Stream stream)
+        {
+            stream = null;
+            var fileSize = reader.BaseStream.Length;
+            if (fileSize > int.MaxValue)
+            {
+                return false;
+            }
+
+            var probe = new byte[(int)Math.Min(fileSize, cnAnsudaProbeLength)];
+            reader.Position = 0;
+            if (!TryReadExactly(reader, probe))
+            {
+                return false;
+            }
+
+            DecryptCNAnsuda(probe, 0, probe.Length, fileSize);
+            if (!IsDecryptedFileHeader(probe.AsSpan(), fileSize))
+            {
+                return false;
+            }
+
+            var data = new byte[(int)fileSize];
+            reader.Position = 0;
+            if (!TryReadExactly(reader, data))
+            {
+                return false;
+            }
+
+            DecryptCNAnsuda(data, 0, data.Length, fileSize);
+            stream = new MemoryStream(data, 0, data.Length, false);
+            return true;
+        }
+
+        private static bool TryReadExactly(BinaryReader reader, byte[] buffer)
+        {
+            var read = 0;
+            while (read < buffer.Length)
+            {
+                var count = reader.Read(buffer, read, buffer.Length - read);
+                if (count <= 0)
+                {
+                    return false;
+                }
+                read += count;
+            }
+            return true;
+        }
+
+        private static bool IsDecryptedFileHeader(ReadOnlySpan<byte> header, long fileSize)
+        {
+            if (header.Length >= cnAnsudaUnityMagic.Length && header.Slice(0, cnAnsudaUnityMagic.Length).SequenceEqual(cnAnsudaUnityMagic))
+            {
+                return true;
+            }
+            if (header.Length >= cnAnsudaTuanjieMagic.Length && header.Slice(0, cnAnsudaTuanjieMagic.Length).SequenceEqual(cnAnsudaTuanjieMagic))
+            {
+                return true;
+            }
+            return FileReader.IsSerializedFileHeader(header, fileSize);
+        }
+
+        // The cipher is a per-byte XOR over keys selected by the index of the block of `blockSize` bytes the byte belongs to.
+        private static void DecryptCNAnsuda(byte[] data, int offset, int count, long fileSize)
+        {
+            var blockSize = (int)(fileSize % 3) + 1;
+            var addend = (int)(fileSize % 7);
+            var mask = (int)(fileSize % 7) + ~(int)(fileSize % 3) + cnAnsudaKey2.Length;
+
+            for (var i = 0; i < count; i++)
+            {
+                var index = offset + i;
+                var group = index / blockSize;
+                var value = mask ^ cnAnsudaKey3[group % cnAnsudaKey3.Length] ^ data[index] ^ cnAnsudaKey2[group % cnAnsudaKey2.Length];
+                data[index] = unchecked((byte)(cnAnsudaKey1[group % cnAnsudaKey1.Length] ^ (byte)(value + addend)));
+            }
         }
 
         private bool LoadFile(FileReader reader, bool fromZip = false)

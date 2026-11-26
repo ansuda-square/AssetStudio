@@ -11,6 +11,9 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      # The project defaults to the locally installed FBX SDK 2020.3.11; CI installs 2020.2.1 instead.
+      FBXSDK_ROOT: 'C:\Program Files\Autodesk\FBX\FBX SDK\2020.2.1'
 
     steps:
       - uses: actions/checkout@v2

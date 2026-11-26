@@ -196,7 +196,7 @@ AssetStudioModCLI <asset folder path> -m dump -t material --load-all
 ## Build
 
 * Visual Studio 2026 or newer
-* **AssetStudioFBXNative** uses [FBX SDK 2020.2.1](https://www.autodesk.com/developer-network/platform-technologies/fbx-sdk-2020-2-1), before building, you need to install the FBX SDK and modify the project file, change include directory and library directory to point to the FBX SDK directory
+* **AssetStudioFBXNative** uses [FBX SDK 2020.3.11](https://www.autodesk.com/developer-network/platform-technologies/fbx-sdk). Install it to the default location (`C:\Program Files\Autodesk\FBX\FBX SDK\2020.3.11`), or pass the install path at build time with `/p:FBXSDK_ROOT=<path to FBX SDK>`. Only x64 is built, because 32-bit SDK libraries were removed in FBX SDK 2020.3.4.
 
 ## Open source libraries used
 

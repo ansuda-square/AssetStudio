@@ -84,34 +84,34 @@ namespace AssetStudio
 
         private bool IsSerializedFile(ReadOnlySpan<byte> buff)
         {
-            var fileSize = BaseStream.Length;
+            return IsSerializedFileHeader(buff, BaseStream.Length);
+        }
+
+        internal static bool IsSerializedFileHeader(ReadOnlySpan<byte> buff, long fileSize)
+        {
             if (fileSize < 20)
             {
                 return false;
             }
-            var isBigEndian = Endian == EndianType.BigEndian;
 
-            //var m_MetadataSize = buff.ReadUInt32(0, isBigEndian);
-            long m_FileSize = buff.ReadUInt32(4, isBigEndian);
-            var m_Version = buff.ReadUInt32(8, isBigEndian);
-            long m_DataOffset = buff.ReadUInt32(12, isBigEndian);
-            //var m_Endianess = buff[16];
-            //var m_Reserved = buff.Slice(17, 3);
+            // Unity stores the serialized file header in big-endian order.
+            long m_FileSize = buff.ReadUInt32(4, true);
+            var m_Version = buff.ReadUInt32(8, true);
+            long m_DataOffset = buff.ReadUInt32(12, true);
             if (m_Version >= 22)
             {
                 if (fileSize < 48)
                 {
                     return false;
                 }
-                //m_MetadataSize = buff.ReadUInt32(20, isBigEndian);
-                m_FileSize = buff.ReadInt64(24, isBigEndian);
-                m_DataOffset = buff.ReadInt64(32, isBigEndian);
+                m_FileSize = buff.ReadInt64(24, true);
+                m_DataOffset = buff.ReadInt64(32, true);
             }
             if (m_FileSize != fileSize || m_DataOffset > fileSize)
             {
                 return false;
             }
-           
+
             return true;
         }
 
